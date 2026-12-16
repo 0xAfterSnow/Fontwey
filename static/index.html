@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fontwey</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+  :root { --ink:#171717; --muted:#737373; --line:#ebebeb; --soft:#fafafa; --accent:#ff5a1f; }
+  * { box-sizing:border-box; }
+  body { margin:0; height:100vh; display:grid; grid-template:56px 1fr / 1fr 292px;
+         font:13px/1.45 Geist, ui-sans-serif, system-ui, sans-serif; color:var(--ink); background:#fff; }
+  header { grid-column:1/-1; display:grid; grid-template-columns:1fr minmax(0,460px) 1fr; gap:16px;
+           align-items:center; padding:0 16px; border-bottom:1px solid var(--line); }
+  h1 { margin:0; font-size:15px; font-weight:600; letter-spacing:-.02em; }
+  h1::after { content:""; display:inline-block; width:6px; height:6px; margin-left:2px;
+              border-radius:50%; background:var(--accent); }
+  input, button { font:inherit; color:inherit; border:1px solid var(--line); border-radius:8px;
+                  background:#fff; height:34px; padding:0 11px; transition:border-color .15s, background .15s; }
+  input { width:100%; }
+  input:hover { border-color:#d4d4d4; }
+  input::placeholder { color:#a3a3a3; }
+  input:focus-visible, button:focus-visible { outline:2px solid var(--ink); outline-offset:1px; }
+  button { cursor:pointer; font-weight:500; white-space:nowrap; }
+  button:hover:not(:disabled) { background:var(--soft); border-color:#d4d4d4; }
+  button:disabled { opacity:.4; cursor:default; }
+  #load { display:flex; gap:6px; }
+  button.dark, button.dark:hover:not(:disabled) { background:var(--ink); border-color:var(--ink); color:#fff; }
+  #share { justify-self:end; }
+  main { min-height:0; display:flex; flex-direction:column; align-items:center; padding:16px; gap:10px;
+         background:var(--soft) radial-gradient(#e2e2e2 1px, transparent 1px) 0 0/18px 18px; }
+  .bar { width:100%; display:flex; justify-content:space-between; align-items:center; gap:12px; color:var(--muted); }
+  #where { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .seg { display:flex; gap:2px; padding:2px; background:#fff; border:1px solid var(--line); border-radius:9px; }
+  .seg button { height:26px; border:0; border-radius:7px; color:var(--muted); }
+  .seg button[aria-pressed=true] { background:#f0f0f0; color:var(--ink); }
+  .stage { position:relative; flex:1; width:100%; min-height:0; overflow:hidden; background:#fff;
+           border:1px solid var(--line); border-radius:12px; box-shadow:0 1px 2px #0000000a, 0 12px 32px #0000000a;
+           transition:width .25s; }
+  .phone .stage { width:390px; max-width:100%; }
+  iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  #empty { position:absolute; inset:0; display:grid; place-content:center; justify-items:center;
+           gap:8px; padding:24px; text-align:center; background:#fff; }
+  #empty p { margin:0; }
+  .big { font-size:32px; font-weight:600; letter-spacing:-.035em; line-height:1.15; }
+  .small { color:var(--muted); font-size:14px; max-width:34ch; }
+  .loading .big { animation:pulse 1.2s ease-in-out infinite alternate; }
+  .loaded #empty { display:none; }
+  aside { min-height:0; overflow:auto; border-left:1px solid var(--line); }
+  section { display:grid; gap:12px; padding:16px; border-bottom:1px solid var(--line); }
+  h2 { display:flex; justify-content:space-between; align-items:center; margin:0; font-size:12px; font-weight:600; }
+  h2 button { height:26px; font-size:12px; padding:0 9px; }
+  label { display:grid; gap:5px; color:var(--muted); font-size:12px; }
+  label input { color:var(--ink); font-size:13px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  input[type=color] { padding:4px; cursor:pointer; }
+  input[type=color]::-webkit-color-swatch-wrapper { padding:0; }
+  input[type=color]::-webkit-color-swatch { border:1px solid #0000001a; border-radius:5px; }
+  #status { position:fixed; left:50%; bottom:20px; translate:-50%; margin:0; padding:8px 14px; width:max-content;
+            max-width:90vw; border-radius:99px; background:var(--ink); color:#fff; box-shadow:0 8px 24px #0003; }
+  #status:empty { display:none; }
+  @keyframes pulse { to { opacity:.35; } }
+  @media (max-width:760px) {
+    body { height:auto; display:block; }
+    header { display:flex; flex-wrap:wrap; justify-content:space-between; padding:12px 16px; gap:10px; }
+    #load { order:3; width:100%; }
+    main { height:65vh; }
+    .seg { display:none; }
+    aside { border:0; }
+  }
+  @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fontwey</h1>
+  <form id="load">
+    <input id="url" placeholder="Paste a landing page link" aria-label="Landing page link" required>
+    <button id="go" class="dark">Load</button>
+  </form>
+  <button id="share" type="button" disabled>Share</button>
+</header>
+<main>
+  <div class="bar">
+    <span id="where">No page loaded</span>
+    <div class="seg">
+      <button type="button" data-view="desktop" aria-pressed="true">Desktop</button>
+      <button type="button" data-view="phone" aria-pressed="false">Mobile</button>
+    </div>
+  </div>
+  <div class="stage">
+    <iframe id="view" title="Preview" sandbox="allow-same-origin"></iframe>
+    <div id="empty">
+      <p class="big">Which font wey fit?</p>
+      <p class="small">Paste your landing page link above and try new type on it.</p>
+    </div>
+  </div>
+</main>
+<aside>
+  <section>
+    <h2>Typography <button id="shuffle" type="button">Shuffle</button></h2>
+    <label>Headings <input list="fonts" data-key="h" placeholder="Original"></label>
+    <label>Body <input list="fonts" data-key="b" placeholder="Original"></label>
+    <label>Labels and code <input list="fonts" data-key="l" placeholder="Original"></label>
+    <datalist id="fonts"></datalist>
+  </section>
+  <section>
+    <h2>Colour</h2>
+    <div class="row">
+      <label>Background <input type="color" data-key="bg" value="#ffffff"></label>
+      <label>Text <input type="color" data-key="fg" value="#111111"></label>
+    </div>
+  </section>
+  <section class="row">
+    <button id="css" type="button">Copy CSS</button>
+    <button id="reset" type="button">Reset</button>
+  </section>
+</aside>
+<p id="status" role="status"></p>
+<script>
+const $ = s => document.querySelector(s);
+const view = $('#view'), status = $('#status');
+const inputs = [...document.querySelectorAll('[data-key]')];
+const params = new URLSearchParams(location.search);
+const roles = {h: 'heading', b: 'body', l: 'label'};
+const picks = {};
+let id = params.get('s');
+
+const clean = (key, v) => key in roles
+  ? v.replace(/[^A-Za-z0-9 ]/g, '').trim()
+  : (/^#[0-9a-f]{6}$/i.test(v) ? v : '');
+
+for (const input of inputs) {
+  const k = input.dataset.key, v = clean(k, params.get(k) || '');
+  if (v) picks[k] = input.value = v;
+  input.addEventListener(k in roles ? 'change' : 'input', () => {
+    picks[k] = clean(k, input.value);
+    apply();
+  });
+}
+
+const fontUrl = f => 'https://fonts.googleapis.com/css2?family=' +
+  encodeURIComponent(f).replace(/%20/g, '+') + '&display=swap';
+
+function css(selectors) {
+  const rules = Object.entries(roles).filter(([k]) => picks[k])
+    .map(([k, role]) => `${selectors[role]} { font-family: "${picks[k]}", sans-serif !important; }`);
+  if (picks.bg) rules.push(`html, body { background: ${picks.bg} !important; }`);
+  if (picks.fg) rules.push(`body, body * { color: ${picks.fg} !important; }`);
+  return rules.join('\n');
+}
+
+// Sort elements by their original font, before any override is applied.
+function tag(doc) {
+  for (const el of doc.querySelectorAll('body, body *')) {
+    if (el.matches('style, i, [class*="icon"]')) continue;
+    const mono = /mono|courier/i.test(view.contentWindow.getComputedStyle(el).fontFamily);
+    el.dataset.fp = mono ? 'label' : el.closest('h1,h2,h3,h4,h5,h6') ? 'heading' : 'body';
+  }
+}
+
+function apply() {
+  const doc = view.contentDocument;
+  if (!doc || !doc.getElementById('fp-style')) return;
+  for (const k in roles) {
+    const f = picks[k];
+    if (f && !doc.querySelector(`link[data-font="${f}"]`)) {
+      const link = doc.createElement('link');
+      link.rel = 'stylesheet'; link.href = fontUrl(f); link.dataset.font = f;
+      doc.head.append(link);
+    }
+  }
+  doc.getElementById('fp-style').textContent = 'a, form { pointer-events: none !important; }\n' +
+    css({heading: '[data-fp="heading"]', body: '[data-fp="body"]', label: '[data-fp="label"]'});
+}
+
+view.addEventListener('load', () => {
+  const doc = view.contentDocument;
+  if (!doc || !id) return;
+  tag(doc);
+  const style = doc.createElement('style');
+  style.id = 'fp-style';
+  doc.head.append(style);
+  apply();
+  $('#share').disabled = false;
+});
+
+const open = () => { view.src = '/api/snapshots/' + encodeURIComponent(id); };
+
+$('#load').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('#go').disabled = true;
+  status.textContent = 'Loading page… this can take up to a minute.';
+  try {
+    const r = await fetch('/api/snapshots', {method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url: $('#url').value})});
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Something failed.');
+    id = data.id; open(); status.textContent = '';
+  } catch (err) {
+    status.textContent = err.message;
+  } finally {
+    $('#go').disabled = false;
+  }
+});
+
+async function copy(text, done) {
+  try { await navigator.clipboard.writeText(text); status.textContent = done; }
+  catch { prompt('Copy this:', text); }
+}
+
+$('#reset').onclick = () => {
+  for (const i of inputs) { delete picks[i.dataset.key]; i.value = i.defaultValue; }
+  $('input[data-key=bg]').value = '#ffffff';
+  $('input[data-key=fg]').value = '#111111';
+  apply();
+};
+$('#css').onclick = () => {
+  const imports = [...new Set(Object.keys(roles).map(k => picks[k]).filter(Boolean))]
+    .map(f => `@import url('${fontUrl(f)}');`);
+  const rules = css({heading: 'h1, h2, h3, h4, h5, h6', body: 'body', label: 'code, .label'});
+  if (!rules) { status.textContent = 'Pick something first.'; return; }
+  copy([...imports, rules].join('\n'), 'CSS copied. Adjust the selectors to match your site.');
+};
+$('#share').onclick = () => {
+  const q = new URLSearchParams({s: id});
+  for (const [k, v] of Object.entries(picks)) if (v) q.set(k, v);
+  copy(location.origin + '/?' + q, 'Share link copied.');
+};
+
+fetch('/api/fonts').then(r => r.json()).then(list => {
+  for (const f of list) $('#fonts').append(new Option(f, f));
+});
+if (id) open();
+
+// Random heading and body pairing.
+const headings = ['Playfair Display','Fraunces','Sora','DM Serif Display','Syne','Bricolage Grotesque','Unbounded','Instrument Serif'];
+const bodies = ['DM Sans','Manrope','Work Sans','Lora','Nunito','Plus Jakarta Sans','Figtree','Source Serif 4'];
+const any = list => list[Math.floor(Math.random() * list.length)];
+$('#shuffle').onclick = () => {
+  for (const [key, list] of [['h', headings], ['b', bodies]]) {
+    picks[key] = $(`input[data-key=${key}]`).value = any(list);
+  }
+  apply();
+  status.textContent = id ? `${picks.h} + ${picks.b}` : `${picks.h} + ${picks.b}. Now load a page.`;
+};
+
+// Loading state, empty state and address bar.
+view.addEventListener('load', () => {
+  if (!id || !view.contentDocument?.getElementById('fp-style')) return;
+  document.body.classList.add('loaded');
+  $('#where').textContent = view.contentDocument.querySelector('base')?.href || 'preview';
+});
+$('#load').addEventListener('submit', () => {
+  document.body.classList.remove('loaded');
+  document.body.classList.add('loading');
+  $('#where').textContent = $('#url').value;
+});
+new MutationObserver(() => {
+  if (!$('#go').disabled) {
+    document.body.classList.remove('loading');
+    if (status.textContent && id && view.contentDocument?.getElementById('fp-style'))
+      document.body.classList.add('loaded');  // failed load: keep the previous preview
+  }
+}).observe($('#go'), {attributes: true});
+
+
+for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => {
+  document.body.classList.toggle('phone', b.dataset.view === 'phone');
+  for (const o of document.querySelectorAll('[data-view]')) o.setAttribute('aria-pressed', o === b);
+};
+// Toast messages fade after a few seconds; the loading one stays.
+let timer;
+new MutationObserver(() => {
+  clearTimeout(timer);
+  if (status.textContent && !document.body.classList.contains('loading'))
+    timer = setTimeout(() => status.textContent = '', 3500);
+}).observe(status, {childList: true});
+</script>
+</body>
+</html>

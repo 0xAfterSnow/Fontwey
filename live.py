@@ -22,7 +22,7 @@ SIDEBAR = r"""
 
     // Sort elements by their ORIGINAL font, once, before any override applies.
     const tag = () => document.querySelectorAll('body, body *:not([data-fp])').forEach(el => {
-      if (el.closest('#fontplay') || el.matches('script, style, i, [class*="icon"]')) return;
+      if (el.closest('#Fontwey') || el.matches('script, style, i, [class*="icon"]')) return;
       const mono = /mono|courier/i.test(getComputedStyle(el).fontFamily);
       el.dataset.fp = mono ? 'label' : el.closest('h1,h2,h3,h4,h5,h6') ? 'heading' : 'body';
     });
@@ -32,7 +32,7 @@ SIDEBAR = r"""
         `[data-fp="${role}"] { font-family: "${f}", sans-serif !important; }`).join('\n');
     };
 
-    const host = make('div', {id: 'fontplay'});
+    const host = make('div', {id: 'Fontwey'});
     host.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647';
     const root = host.attachShadow({mode: 'open'});
     const panel = make('div');

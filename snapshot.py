@@ -1,32 +1,19 @@
-#!/usr/bin/env python3
 """Save a rendered landing page as a script-free HTML snapshot.
 
     pip install playwright && playwright install chromium
     python snapshot.py https://example.com -o page.html
     python snapshot.py https://example.com -o page.html --font "Playfair Display"
 
-MIT License. Local tool: the address check below is NOT enough protection for a
-hosted service (redirects and DNS rebinding can get past it).
+MIT License.
 """
 import argparse
 import base64
-import ipaddress
 import re
-import socket
 from urllib.parse import quote_plus, urljoin, urlparse
 
 from playwright.sync_api import sync_playwright
 
-
-def is_public(url: str) -> bool:
-    host = urlparse(url).hostname
-    if not host:
-        return False
-    try:
-        infos = socket.getaddrinfo(host, None)
-    except socket.gaierror:
-        return False
-    return all(ipaddress.ip_address(i[4][0].split("%")[0]).is_global for i in infos)
+from netguard import guarded_proxy, resolve
 
 
 SCROLL = """async () => {
@@ -133,22 +120,21 @@ def snapshot(url: str, font: str | None = None, allow_local: bool = False,
              keep_popups: bool = False) -> str:
     if urlparse(url).scheme not in ("http", "https"):
         raise ValueError("URL must start with http:// or https://")
-    if not allow_local and not is_public(url):
+    target = urlparse(url)
+    try:
+        resolve(target.hostname, target.port or (443 if target.scheme == "https" else 80),
+                allow_local)
+    except (OSError, TypeError, ValueError):
         raise ValueError("Refusing a private or unresolvable address")
 
     responses = []
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
+    with guarded_proxy(allow_local) as proxy, sync_playwright() as p:
+        # "<-loopback>" sends localhost through the guard too.
+        browser = p.chromium.launch(
+            proxy={"server": proxy, "bypass": "<-loopback>"},
+            args=["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
+        )
         page = browser.new_page(viewport={"width": 1366, "height": 800})
-
-        def guard(route):
-            target = route.request.url
-            if allow_local or is_public(target):
-                route.continue_()
-            else:
-                route.abort()
-
-        page.route("http*://**/*", guard)
         page.on(
             "response",
             lambda r: responses.append(r)
