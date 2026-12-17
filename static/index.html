@@ -31,6 +31,9 @@
          background:var(--soft) radial-gradient(#e2e2e2 1px, transparent 1px) 0 0/18px 18px; }
   .bar { width:100%; display:flex; justify-content:space-between; align-items:center; gap:12px; color:var(--muted); }
   #where { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  #screen { position:absolute; inset:0; width:100%; height:100%; background:#fff; touch-action:none; }
+  #screen[hidden] { display:none; }
+  #where { flex:1; }
   .seg { display:flex; gap:2px; padding:2px; background:#fff; border:1px solid var(--line); border-radius:9px; }
   .seg button { height:26px; border:0; border-radius:7px; color:var(--muted); }
   .seg button[aria-pressed=true] { background:#f0f0f0; color:var(--ink); }
@@ -52,6 +55,7 @@
   h2 button { height:26px; font-size:12px; padding:0 9px; }
   label { display:grid; gap:5px; color:var(--muted); font-size:12px; }
   label input { color:var(--ink); font-size:13px; }
+  .colours { display:grid; gap:12px; }
   .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   input[type=color] { padding:4px; cursor:pointer; }
   input[type=color]::-webkit-color-swatch-wrapper { padding:0; }
@@ -65,7 +69,7 @@
     header { display:flex; flex-wrap:wrap; justify-content:space-between; padding:12px 16px; gap:10px; }
     #load { order:3; width:100%; }
     main { height:65vh; }
-    .seg { display:none; }
+    .views { display:none; }
     aside { border:0; }
   }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
@@ -84,12 +88,17 @@
   <div class="bar">
     <span id="where">No page loaded</span>
     <div class="seg">
+      <button type="button" data-mode="live" aria-pressed="true">Live</button>
+      <button type="button" data-mode="snapshot" aria-pressed="false">Snapshot</button>
+    </div>
+    <div class="seg views">
       <button type="button" data-view="desktop" aria-pressed="true">Desktop</button>
       <button type="button" data-view="phone" aria-pressed="false">Mobile</button>
     </div>
   </div>
   <div class="stage">
     <iframe id="view" title="Preview" sandbox="allow-same-origin"></iframe>
+    <img id="screen" alt="Live page. Click to interact." tabindex="0" draggable="false" hidden>
     <div id="empty">
       <p class="big">Which font wey fit?</p>
       <p class="small">Paste your landing page link above and try new type on it.</p>
@@ -106,7 +115,7 @@
   </section>
   <section>
     <h2>Colour</h2>
-    <div class="row">
+    <div class="colours">
       <label>Background <input type="color" data-key="bg" value="#ffffff"></label>
       <label>Text <input type="color" data-key="fg" value="#111111"></label>
     </div>
@@ -160,6 +169,7 @@ function tag(doc) {
 }
 
 function apply() {
+  sendStyle();
   const doc = view.contentDocument;
   if (!doc || !doc.getElementById('fp-style')) return;
   for (const k in roles) {
@@ -168,6 +178,10 @@ function apply() {
       const link = doc.createElement('link');
       link.rel = 'stylesheet'; link.href = fontUrl(f); link.dataset.font = f;
       doc.head.append(link);
+      const bold = link.cloneNode();
+      delete bold.dataset.font;
+      bold.href = fontUrl(f).replace('&display', ':wght@700&display');
+      doc.head.append(bold);
     }
   }
   doc.getElementById('fp-style').textContent = 'a, form { pointer-events: none !important; }\n' +
@@ -189,6 +203,7 @@ const open = () => { view.src = '/api/snapshots/' + encodeURIComponent(id); };
 
 $('#load').addEventListener('submit', async e => {
   e.preventDefault();
+  if (mode === 'live') { startLive(); return; }
   $('#go').disabled = true;
   status.textContent = 'Loading page… this can take up to a minute.';
   try {
@@ -229,6 +244,12 @@ $('#share').onclick = () => {
   copy(location.origin + '/?' + q, 'Share link copied.');
 };
 
+// Empty the box while choosing, so the whole list shows, not just the current font.
+for (const input of document.querySelectorAll('input[list]')) {
+  input.addEventListener('focus', () => { input.dataset.was = input.value; input.value = ''; });
+  input.addEventListener('blur', () => { if (!input.value) input.value = picks[input.dataset.key] || ''; });
+}
+
 fetch('/api/fonts').then(r => r.json()).then(list => {
   for (const f of list) $('#fonts').append(new Option(f, f));
 });
@@ -253,6 +274,7 @@ view.addEventListener('load', () => {
   $('#where').textContent = view.contentDocument.querySelector('base')?.href || 'preview';
 });
 $('#load').addEventListener('submit', () => {
+  if (mode === 'live') return;
   document.body.classList.remove('loaded');
   document.body.classList.add('loading');
   $('#where').textContent = $('#url').value;
@@ -277,6 +299,103 @@ new MutationObserver(() => {
   if (status.textContent && !document.body.classList.contains('loading'))
     timer = setTimeout(() => status.textContent = '', 3500);
 }).observe(status, {childList: true});
+
+// ---- Live mode: the page runs on the server, we show frames and send input back.
+const screenImg = $('#screen'), stage = $('.stage');
+let mode = id ? 'snapshot' : 'live', ws = null, frameUrl = null, lastMove = 0, touch = null;
+
+function send(msg) { if (ws?.readyState === 1) ws.send(JSON.stringify(msg)); }
+function sendStyle() { send({type: 'style', picks}); }
+const box = () => ({w: Math.round(stage.clientWidth), h: Math.round(stage.clientHeight)});
+
+function stopLive() {
+  if (ws) { ws.onclose = ws.onmessage = null; ws.close(); ws = null; }
+  screenImg.hidden = true;
+  screenImg.removeAttribute('src');
+  document.body.classList.remove('loading', 'loaded');
+  $('#go').disabled = false;
+}
+
+function startLive() {
+  stopLive();
+  const url = $('#url').value;
+  document.body.classList.add('loading');
+  $('#where').textContent = url;
+  status.textContent = 'Starting live page…';
+  $('#go').disabled = true;
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/live');
+  ws.onopen = () => send({url, picks, ...box()});
+  ws.onmessage = e => {
+    if (typeof e.data !== 'string') {
+      const old = frameUrl;
+      frameUrl = URL.createObjectURL(new Blob([e.data], {type: 'image/jpeg'}));
+      screenImg.src = frameUrl;
+      if (old) URL.revokeObjectURL(old);
+      screenImg.hidden = false;
+      document.body.classList.remove('loading');
+      document.body.classList.add('loaded');
+      return;
+    }
+    const m = JSON.parse(e.data);
+    $('#go').disabled = false;
+    if (m.type === 'ready') { $('#where').textContent = m.url; status.textContent = ''; }
+    if (m.type === 'error') { stopLive(); status.textContent = m.text; }
+  };
+  ws.onclose = () => { stopLive(); status.textContent = 'Live connection closed.'; };
+}
+
+function point(e) {
+  const r = screenImg.getBoundingClientRect(), size = box();
+  return {x: (e.clientX - r.left) * size.w / r.width, y: (e.clientY - r.top) * size.h / r.height};
+}
+screenImg.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  screenImg.focus();
+  screenImg.setPointerCapture(e.pointerId);
+  if (e.pointerType === 'touch') touch = {x: e.clientX, y: e.clientY, moved: false};
+  else if (e.button === 0) send({type: 'down', ...point(e)});
+});
+screenImg.addEventListener('pointermove', e => {
+  if (Date.now() - lastMove < 50) return;
+  lastMove = Date.now();
+  if (e.pointerType !== 'touch') return send({type: 'move', ...point(e)});
+  if (!touch) return;
+  const dx = touch.x - e.clientX, dy = touch.y - e.clientY;
+  if (!touch.moved && Math.hypot(dx, dy) < 8) return;
+  send({type: 'wheel', dx, dy, ...point(e)});
+  touch = {x: e.clientX, y: e.clientY, moved: true};
+});
+screenImg.addEventListener('pointerup', e => {
+  if (e.pointerType !== 'touch') { if (e.button === 0) send({type: 'up', ...point(e)}); return; }
+  if (touch && !touch.moved) { send({type: 'down', ...point(e)}); send({type: 'up', ...point(e)}); }
+  touch = null;
+});
+screenImg.addEventListener('wheel', e => {
+  e.preventDefault();
+  send({type: 'wheel', dx: e.deltaX, dy: e.deltaY, ...point(e)});
+}, {passive: false});
+screenImg.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  send({type: 'key', key: e.key});
+});
+new ResizeObserver(() => send({type: 'resize', ...box()})).observe(stage);
+
+function setMode(next) {
+  mode = next;
+  stopLive();
+  view.hidden = mode === 'live';
+  for (const b of document.querySelectorAll('[data-mode]'))
+    b.setAttribute('aria-pressed', b.dataset.mode === mode);
+  $('#share').disabled = true;
+  $('#share').title = mode === 'live' ? 'Switch to Snapshot to share' : '';
+  if (mode === 'snapshot' && view.contentDocument?.getElementById('fp-style')) {
+    document.body.classList.add('loaded');
+    $('#share').disabled = false;
+  }
+}
+for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => setMode(b.dataset.mode);
+setMode(mode);
 </script>
 </body>
 </html>

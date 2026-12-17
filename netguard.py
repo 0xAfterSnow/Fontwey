@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 
-def resolve(host: str, port: int, allow_local: bool) -> str:
+def resolve(host: str, port: int, allow_local: bool) -> list[str]:
     if not allow_local and port not in (80, 443):
         raise PermissionError("port not allowed")
     addresses = [i[4][0] for i in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
@@ -21,7 +21,17 @@ def resolve(host: str, port: int, allow_local: bool) -> str:
         for a in addresses:
             if not ipaddress.ip_address(a.split("%")[0]).is_global:
                 raise PermissionError("private address")
-    return addresses[0]
+    # IPv4 first: many networks advertise IPv6 but can't route it.
+    return sorted(dict.fromkeys(addresses), key=lambda a: ":" in a)
+
+
+def connect(addresses: list[str], port: int) -> socket.socket:
+    for address in addresses[:-1]:
+        try:
+            return socket.create_connection((address, port), timeout=5)
+        except OSError:
+            continue
+    return socket.create_connection((addresses[-1], port), timeout=15)
 
 
 def pipe(a: socket.socket, b: socket.socket) -> None:
@@ -51,8 +61,8 @@ class Handler(socketserver.BaseRequestHandler):
             tunnel = method == "CONNECT"
             url = urlsplit("//" + target if tunnel else target)
             port = url.port or (443 if tunnel else 80)
-            ip = resolve(url.hostname, port, self.server.allow_local)
-            with socket.create_connection((ip, port), timeout=15) as upstream:
+            addresses = resolve(url.hostname, port, self.server.allow_local)
+            with connect(addresses, port) as upstream:
                 if tunnel:
                     self.request.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 else:
@@ -78,6 +88,7 @@ class Handler(socketserver.BaseRequestHandler):
 
 class Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
+    request_queue_size = 128  # a browser opens many connections at once
     allow_local = False
 
 

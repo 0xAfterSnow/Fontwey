@@ -15,22 +15,22 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
 from snapshot import snapshot
+from live_session import router as live_router
+import logging
+
+log = logging.getLogger("uvicorn.error")
 
 ROOT = Path(__file__).parent
-DATA = Path(os.getenv("Fontwey_DATA", ROOT / "data"))
+DATA = Path(os.getenv("FONTWEY_DATA", ROOT / "data"))
 DATA.mkdir(parents=True, exist_ok=True)
 ALLOW_LOCAL = os.getenv("FONTWEY_ALLOW_LOCAL") == "1"  # development only
 PER_HOUR = int(os.getenv("FONTWEY_PER_HOUR", "10"))
 MAX_SAVED = int(os.getenv("FONTWEY_MAX_SAVED", "200"))
 MAX_BYTES = 15 * 1024 * 1024
-FALLBACK_FONTS = [
-    "Inter", "DM Sans", "Poppins", "Manrope", "Space Grotesk", "Plus Jakarta Sans", "Sora",
-    "Outfit", "Work Sans", "Nunito", "Montserrat", "Roboto", "Open Sans", "Lato",
-    "Playfair Display", "Lora", "Merriweather", "Fraunces", "DM Serif Display",
-    "Source Serif 4", "Space Mono", "JetBrains Mono", "IBM Plex Mono", "Fira Code",
-]
+FONTS = json.loads((ROOT / "fonts.json").read_text(encoding="utf-8"))
 
 app = FastAPI(title="Fontwey")
+app.include_router(live_router)
 slots = threading.Semaphore(int(os.getenv("FONTWEY_CONCURRENCY", "2")))
 hits: dict[str, deque] = defaultdict(deque)
 
@@ -61,6 +61,7 @@ def create(body: SnapshotRequest, request: Request):
     except ValueError as e:
         raise HTTPException(400, str(e))
     except Exception:
+        log.exception("Snapshot failed for %s", url)
         raise HTTPException(502, "Could not load that page.")
     finally:
         slots.release()
@@ -86,22 +87,9 @@ def read(sid: str):
     })
 
 
-@lru_cache(maxsize=1)
-def google_fonts(key: str) -> list[str]:
-    url = f"https://www.googleapis.com/webfonts/v1/webfonts?sort=popularity&key={key}"
-    with urllib.request.urlopen(url, timeout=10) as r:
-        return [f["family"] for f in json.load(r)["items"]]
-
-
 @app.get("/api/fonts")
 def fonts():
-    key = os.getenv("GOOGLE_FONTS_API_KEY")
-    if key:
-        try:
-            return google_fonts(key)
-        except Exception:
-            pass
-    return FALLBACK_FONTS
+    return FONTS
 
 
 @app.get("/")

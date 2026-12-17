@@ -141,7 +141,11 @@ def snapshot(url: str, font: str | None = None, allow_local: bool = False,
             if r.request.resource_type in ("font", "stylesheet") else None,
         )
 
-        page.goto(url, wait_until="load", timeout=45_000)
+        page.goto(url, wait_until="domcontentloaded", timeout=45_000)
+        try:
+            page.wait_for_load_state("load", timeout=15_000)
+        except Exception:
+            pass  # one slow file shouldn't fail the whole snapshot
         try:
             page.wait_for_load_state("networkidle", timeout=10_000)
         except Exception:
