@@ -16,6 +16,9 @@ from pydantic import BaseModel, Field
 
 from snapshot import snapshot
 from live_session import router as live_router
+from preview import PreviewMiddleware
+from preview import router as preview_router
+from extras import router as extras_router
 import logging
 
 log = logging.getLogger("uvicorn.error")
@@ -31,6 +34,9 @@ FONTS = json.loads((ROOT / "fonts.json").read_text(encoding="utf-8"))
 
 app = FastAPI(title="Fontwey")
 app.include_router(live_router)
+app.include_router(preview_router)
+app.add_middleware(PreviewMiddleware)
+app.include_router(extras_router)  # below the preview router
 slots = threading.Semaphore(int(os.getenv("FONTWEY_CONCURRENCY", "2")))
 hits: dict[str, deque] = defaultdict(deque)
 

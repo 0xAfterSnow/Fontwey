@@ -4,3 +4,4 @@ data/
 *.html
 !static/index.html
 .env
+donate.json

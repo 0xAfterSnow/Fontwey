@@ -32,7 +32,8 @@
   .bar { width:100%; display:flex; justify-content:space-between; align-items:center; gap:12px; color:var(--muted); }
   #where { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   #screen { position:absolute; inset:0; width:100%; height:100%; background:#fff; touch-action:none; }
-  #screen[hidden] { display:none; }
+  #screen[hidden], iframe[hidden] { display:none; }
+  #fast { background:#fff; }
   #where { flex:1; }
   .seg { display:flex; gap:2px; padding:2px; background:#fff; border:1px solid var(--line); border-radius:9px; }
   .seg button { height:26px; border:0; border-radius:7px; color:var(--muted); }
@@ -73,6 +74,53 @@
     aside { border:0; }
   }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+  .actions { justify-self:end; display:flex; gap:6px; }
+  #share { justify-self:auto; }
+  #notice { display:none; width:100%; margin:0; padding:6px 10px; border-radius:8px; font-size:12px;
+            background:#fff7ed; border:1px solid #fed7aa; color:#9a3412; }
+  .loaded #notice { display:block; }
+  button.link { height:auto; padding:0; border:0; background:none; text-decoration:underline; }
+  footer { display:grid; justify-items:center; gap:10px; padding:16px; color:var(--muted); font-size:12px; }
+  footer p { margin:0; }
+  footer a { color:var(--ink); }
+  .socials { display:flex; gap:14px; }
+  .socials svg { width:16px; height:16px; fill:currentColor; display:block; }
+  dialog { width:min(420px, calc(100vw - 32px)); max-height:85vh; padding:20px; border:1px solid var(--line);
+           border-radius:14px; color:var(--ink); box-shadow:0 24px 64px #0003; }
+  dialog::backdrop { background:#0006; }
+  dialog h2 { font-size:16px; margin-bottom:8px; }
+  dialog p { color:var(--muted); overflow-wrap:anywhere; }
+  dialog form, #donate-list { display:grid; gap:10px; }
+  #donate-list { margin-bottom:12px; }
+  select, textarea { font:inherit; color:var(--ink); width:100%; padding:8px 11px; background:#fff;
+                     border:1px solid var(--line); border-radius:8px; }
+  .card { display:grid; gap:4px; padding:12px; border:1px solid var(--line); border-radius:10px; }
+  .card img { width:96px; height:96px; object-fit:contain; }
+  .card a { color:var(--ink); font-weight:600; }
+  .card span { color:var(--muted); font-size:12px; }
+  .card code { font-size:12px; overflow-wrap:anywhere; }
+  aside { display:flex; flex-direction:column; }
+  aside > * { flex-shrink:0; }
+  aside footer { margin-top:auto; }
+  #share-link { margin:4px 0 16px; }
+  .field { display:grid; gap:5px; color:var(--muted); font-size:12px; }
+  .pick summary { display:flex; justify-content:space-between; align-items:center; height:38px; padding:0 12px;
+                  list-style:none; cursor:pointer; color:var(--ink); font-size:13px;
+                  border:1px solid var(--line); border-radius:8px; }
+  .pick summary::-webkit-details-marker { display:none; }
+  .pick summary::after { content:""; width:7px; height:7px; border:solid var(--muted); border-width:0 1.5px 1.5px 0;
+                         rotate:45deg; translate:0 -2px; }
+  .pick[open] summary { border-color:var(--ink); }
+  .pick[open] summary::after { rotate:225deg; translate:0 2px; }
+  .pick summary:focus-visible { outline:2px solid var(--ink); outline-offset:1px; }
+  .menu { display:grid; gap:2px; margin-top:6px; padding:5px; border:1px solid var(--line);
+          border-radius:10px; box-shadow:0 8px 24px #00000012; }
+  .menu label { position:relative; display:flex; justify-content:space-between; align-items:center;
+                padding:8px 10px; border-radius:6px; cursor:pointer; color:var(--ink); font-size:13px; }
+  .menu input { position:absolute; opacity:0; width:1px; height:1px; }
+  .menu label:hover, .menu label:focus-within { background:#f4f4f4; }
+  .menu label:has(:checked) { background:#f0f0f0; font-weight:500; }
+  .menu label:has(:checked)::after { content:"\2713"; color:var(--accent); }
 </style>
 </head>
 <body>
@@ -82,13 +130,17 @@
     <input id="url" placeholder="Paste a landing page link" aria-label="Landing page link" required>
     <button id="go" class="dark">Load</button>
   </form>
-  <button id="share" type="button" disabled>Share</button>
+  <div class="actions">
+    <button id="share" type="button" disabled>Share</button>
+    <button id="donate" class="dark" type="button" hidden>Donate</button>
+  </div>
 </header>
 <main>
   <div class="bar">
     <span id="where">No page loaded</span>
     <div class="seg">
-      <button type="button" data-mode="live" aria-pressed="true">Live</button>
+      <button type="button" data-mode="fast" aria-pressed="true">Fast</button>
+      <button type="button" data-mode="live" aria-pressed="false">Live</button>
       <button type="button" data-mode="snapshot" aria-pressed="false">Snapshot</button>
     </div>
     <div class="seg views">
@@ -96,8 +148,11 @@
       <button type="button" data-view="phone" aria-pressed="false">Mobile</button>
     </div>
   </div>
+  <p id="notice">Preview only, not the real site. Don't log in or pay.
+    <button type="button" class="link" data-report>Report</button></p>
   <div class="stage">
     <iframe id="view" title="Preview" sandbox="allow-same-origin"></iframe>
+    <iframe id="fast" title="Fast preview" sandbox="allow-scripts allow-same-origin allow-forms" hidden></iframe>
     <img id="screen" alt="Live page. Click to interact." tabindex="0" draggable="false" hidden>
     <div id="empty">
       <p class="big">Which font wey fit?</p>
@@ -124,7 +179,66 @@
     <button id="css" type="button">Copy CSS</button>
     <button id="reset" type="button">Reset</button>
   </section>
+  <footer>
+    <p>Built with love by <a href="https://x.com/0xAfterSnow" target="_blank" rel="noopener">AfterSnow</a></p>
+    <div class="socials">
+      <a href="https://x.com/0xAfterSnow" target="_blank" rel="noopener" aria-label="AfterSnow on X"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z"/></svg></a>
+      <a href="https://github.com/0xAfterSnow" target="_blank" rel="noopener" aria-label="AfterSnow on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a>
+    </div>
+    <button type="button" data-report>Report a problem</button>
+  </footer>
 </aside>
+
+<dialog id="share-box">
+  <h2>Share this preview</h2>
+  <p>This link shows someone's website with your font and colour choices. It is not the real site,
+     and nothing on it has been changed for real.</p>
+  <p>Fontwey is provided as is. We don't own or endorse previewed sites and aren't responsible for
+     their content or for how you share this link. Only share pages you're allowed to share.</p>
+  <input id="share-link" readonly aria-label="Share link">
+  <div class="row"><button type="button" data-close>Cancel</button>
+    <button type="button" class="dark" id="share-copy">I understand, copy link</button></div>
+</dialog>
+
+<dialog id="open-box">
+  <h2>Open shared preview?</h2>
+  <p>Someone shared a preview of <b id="open-url"></b></p>
+  <p>It is not the real site. Don't log in, pay or enter personal details.</p>
+  <div class="row"><button type="button" data-close>Cancel</button>
+    <button type="button" class="dark" id="open-go">Open preview</button></div>
+</dialog>
+
+<dialog id="report-box">
+  <form id="report">
+    <h2>Report a problem</h2>
+    <div class="field">
+      <span id="reason-label">What's wrong?</span>
+      <details class="pick">
+        <summary aria-describedby="reason-label"><span id="reason-value">Scam or phishing</span></summary>
+        <div class="menu" role="radiogroup" aria-labelledby="reason-label">
+          <label><input type="radio" name="reason" value="Scam or phishing" checked><span>Scam or phishing</span></label>
+          <label><input type="radio" name="reason" value="Harmful content"><span>Harmful content</span></label>
+          <label><input type="radio" name="reason" value="My site, please block it"><span>My site, please block it</span></label>
+          <label><input type="radio" name="reason" value="Something is broken"><span>Something is broken</span></label>
+          <label><input type="radio" name="reason" value="Other"><span>Other</span></label>
+        </div>
+      </details>
+    </div>
+    <label>Page link <input name="url" maxlength="2000"></label>
+    <label>Details <textarea name="details" rows="4" minlength="5" maxlength="2000" required></textarea></label>
+    <label>Your email (optional) <input name="email" type="email" maxlength="200"></label>
+    <p id="report-status" role="alert"></p>
+    <div class="row"><button type="button" data-close>Close</button>
+      <button class="dark" id="report-send">Send report</button></div>
+  </form>
+</dialog>
+
+<dialog id="donate-box">
+  <h2 id="donate-title"></h2>
+  <p id="donate-message"></p>
+  <div id="donate-list"></div>
+  <button type="button" data-close>Close</button>
+</dialog>
 <p id="status" role="status"></p>
 <script>
 const $ = s => document.querySelector(s);
@@ -204,6 +318,7 @@ const open = () => { view.src = '/api/snapshots/' + encodeURIComponent(id); };
 $('#load').addEventListener('submit', async e => {
   e.preventDefault();
   if (mode === 'live') { startLive(); return; }
+  if (mode === 'fast') { startFast(); return; }
   $('#go').disabled = true;
   status.textContent = 'Loading page… this can take up to a minute.';
   try {
@@ -274,7 +389,7 @@ view.addEventListener('load', () => {
   $('#where').textContent = view.contentDocument.querySelector('base')?.href || 'preview';
 });
 $('#load').addEventListener('submit', () => {
-  if (mode === 'live') return;
+  if (mode !== 'snapshot') return;
   document.body.classList.remove('loaded');
   document.body.classList.add('loading');
   $('#where').textContent = $('#url').value;
@@ -302,15 +417,62 @@ new MutationObserver(() => {
 
 // ---- Live mode: the page runs on the server, we show frames and send input back.
 const screenImg = $('#screen'), stage = $('.stage');
-let mode = id ? 'snapshot' : 'live', ws = null, frameUrl = null, lastMove = 0, touch = null;
+let mode = id ? 'snapshot' : 'fast', ws = null, frameUrl = null, lastMove = 0, touch = null;
 
 function send(msg) { if (ws?.readyState === 1) ws.send(JSON.stringify(msg)); }
-function sendStyle() { send({type: 'style', picks}); }
+function sendStyle() {
+  send({type: 'style', picks});
+  if (fastOrigin) fast.contentWindow.postMessage({picks}, fastOrigin);
+}
+
+// ---- Fast mode: the site runs in this browser, served through our preview origin.
+const fast = $('#fast');
+let fastOrigin = null, siteUrl = null;
+
+async function startFast() {
+  stopLive();
+  $('#go').disabled = true;
+  document.body.classList.add('loading');
+  status.textContent = 'Loading page…';
+  try {
+    const r = await fetch('/api/preview', {method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url: $('#url').value})});
+    const data = await r.json().catch(() => ({}));
+    if (mode !== 'fast') return;
+    if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Something failed.');
+    fastOrigin = new URL(data.src).origin;
+    fast.onload = () => { document.body.classList.remove('loading'); sendStyle(); };
+    fast.src = data.src;
+    fast.hidden = false;
+    document.body.classList.add('loaded');
+    $('#where').textContent = data.site;
+    siteUrl = data.site;
+    $('#share').disabled = false;
+    status.textContent = '';
+  } catch (err) {
+    document.body.classList.remove('loading');
+    status.textContent = err.message;
+  } finally {
+    $('#go').disabled = false;
+  }
+}
+addEventListener('message', e => {
+  if (fastOrigin && e.origin === fastOrigin && e.data?.fontwey === 'ready') {
+    document.body.classList.remove('loading');
+    sendStyle();
+  }
+});
 const box = () => ({w: Math.round(stage.clientWidth), h: Math.round(stage.clientHeight)});
 
 function stopLive() {
+  siteUrl = null;
+  $('#share').disabled = true;
   if (ws) { ws.onclose = ws.onmessage = null; ws.close(); ws = null; }
   screenImg.hidden = true;
+  fastOrigin = null;
+  fast.hidden = true;
+  fast.removeAttribute('src');
   screenImg.removeAttribute('src');
   document.body.classList.remove('loading', 'loaded');
   $('#go').disabled = false;
@@ -338,7 +500,9 @@ function startLive() {
     }
     const m = JSON.parse(e.data);
     $('#go').disabled = false;
-    if (m.type === 'ready') { $('#where').textContent = m.url; status.textContent = ''; }
+    if (m.type === 'ready') {
+      $('#where').textContent = siteUrl = m.url; status.textContent = ''; $('#share').disabled = false;
+    }
     if (m.type === 'error') { stopLive(); status.textContent = m.text; }
   };
   ws.onclose = () => { stopLive(); status.textContent = 'Live connection closed.'; };
@@ -384,11 +548,10 @@ new ResizeObserver(() => send({type: 'resize', ...box()})).observe(stage);
 function setMode(next) {
   mode = next;
   stopLive();
-  view.hidden = mode === 'live';
+  view.hidden = mode !== 'snapshot';
   for (const b of document.querySelectorAll('[data-mode]'))
     b.setAttribute('aria-pressed', b.dataset.mode === mode);
   $('#share').disabled = true;
-  $('#share').title = mode === 'live' ? 'Switch to Snapshot to share' : '';
   if (mode === 'snapshot' && view.contentDocument?.getElementById('fp-style')) {
     document.body.classList.add('loaded');
     $('#share').disabled = false;
@@ -396,6 +559,90 @@ function setMode(next) {
 }
 for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => setMode(b.dataset.mode);
 setMode(mode);
+
+// ---- Share, report, donate
+for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
+
+$('#share').onclick = () => {
+  const q = new URLSearchParams(mode === 'snapshot' ? {s: id} : {u: siteUrl});
+  for (const [k, v] of Object.entries(picks)) if (v) q.set(k, v);
+  $('#share-link').value = location.origin + '/?' + q;
+  $('#share-box').showModal();
+};
+$('#share-copy').onclick = async () => {
+  $('#share-box').close();
+  await copy($('#share-link').value, 'Share link copied.');
+};
+
+const shared = params.get('u');
+if (shared && !id) {
+  $('#url').value = $('#open-url').textContent = shared;
+  $('#open-box').showModal();
+}
+$('#open-go').onclick = () => { $('#open-box').close(); $('#load').requestSubmit(); };
+
+for (const b of document.querySelectorAll('[data-report]')) b.onclick = () => {
+  $('#report').reset();
+  showReason();
+  pick.open = false;
+  $('#report [name=url]').value = siteUrl || $('#url').value;
+  $('#report-status').textContent = '';
+  $('#report-send').disabled = false;
+  $('#report-box').showModal();
+};
+const pick = $('.pick'), showReason = () => $('#reason-value').textContent = $('#report [name=reason]:checked').value;
+pick.addEventListener('change', showReason);
+pick.querySelector('.menu').addEventListener('click', e => {
+  if (e.target.matches('input') && e.detail) pick.open = false;  // mouse or touch, not arrow keys
+});
+pick.addEventListener('keydown', e => {
+  if (pick.open && (e.key === 'Escape' || e.key === 'Enter')) {
+    e.preventDefault(); e.stopPropagation(); pick.open = false; pick.querySelector('summary').focus();
+  }
+});
+$('#report-box').addEventListener('click', e => { if (!pick.contains(e.target)) pick.open = false; });
+$('#report').onsubmit = async e => {
+  e.preventDefault();
+  $('#report-send').disabled = true;
+  try {
+    const r = await fetch('/api/reports', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(Object.fromEntries(new FormData(e.target)))});
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail);
+    $('#report-status').textContent = 'Report sent. Thank you.';
+  } catch (err) {
+    $('#report-status').textContent = typeof err.message === 'string' && err.message
+      ? err.message : 'Could not send. Check the fields and try again.';
+    $('#report-send').disabled = false;
+  }
+};
+
+// Donation details come from the server's environment. No config, no button.
+const el = (tag, text, props = {}) => Object.assign(document.createElement(tag), {textContent: text || '', ...props});
+const web = u => /^https?:\/\//i.test(u || '') ? u : '';
+fetch('/api/donate').then(r => r.json()).then(c => {
+  const options = c.options || [], crypto = c.crypto || [];
+  if (!options.length && !crypto.length) return;
+  $('#donate-title').textContent = c.title || 'Support Fontwey';
+  $('#donate-message').textContent = c.message || '';
+  const card = (item, ...children) => {
+    const box = el('div', '', {className: 'card'});
+    if (web(item.image)) box.append(el('img', '', {src: item.image, alt: ''}));
+    box.append(...children);
+    $('#donate-list').append(box);
+  };
+  for (const o of options) if (web(o.url))
+    card(o, el('a', o.name, {href: o.url, target: '_blank', rel: 'noopener'}), el('span', o.description));
+  for (const w of crypto) {
+    const button = el('button', 'Copy address', {type: 'button'});
+    button.onclick = async () => {
+      try { await navigator.clipboard.writeText(w.address); button.textContent = 'Copied'; }
+      catch { button.textContent = 'Select the address and copy it'; }
+    };
+    card(w, el('b', `${w.coin} (${w.network})`), el('code', w.address), el('span', w.note), button);
+  }
+  $('#donate').hidden = false;
+});
+$('#donate').onclick = () => $('#donate-box').showModal();
 </script>
 </body>
 </html>
