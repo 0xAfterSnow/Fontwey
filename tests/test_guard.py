@@ -15,4 +15,4 @@ def test_odd_ports_are_refused():
 
 
 def test_public_address_is_allowed():
-    assert resolve("8.8.8.8", 443, False) == "8.8.8.8"
+    assert resolve("8.8.8.8", 443, False) == ["8.8.8.8"]

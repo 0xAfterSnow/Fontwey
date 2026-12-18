@@ -1,48 +1,65 @@
 # Fontwey
 
-Paste a landing page link, try Google Fonts and colours on it, share the preview.
+Which font wey fit? Paste a landing page link, try Google Fonts and colours on it, and share the preview.
 
-## Web app
+## Preview modes
 
+| Mode | How it works | Trade-off |
+|---|---|---|
+| Fast (default) | The site runs in your browser through a preview address | Logins and forms don't work; some sites break |
+| Live | The site runs in a browser on the server and is streamed to you | Can lag; uses server memory |
+| Snapshot | A script-free copy of the page | No JavaScript |
+
+## Quick start
+
+Needs Python 3.10 or newer.
+
+    git clone https://github.com/0xAfterSnow/Fontwey.git
+    cd Fontwey
     python -m venv .venv && source .venv/bin/activate
     pip install -r requirements.txt
     playwright install chromium
     uvicorn app:app --reload
 
-Open http://localhost:8000
+Open http://localhost:8000 in Chrome or Firefox.
 
 ## Command line
 
-    python live.py https://example.com        # real page, JavaScript works
+    python live.py https://example.com                          # real page with a font sidebar
     python snapshot.py https://example.com -o page.html --font "Lora"
 
-## How it works
+## Settings
 
-The server renders the page in headless Chromium, saves it without scripts, and
-shows it in a sandboxed iframe. Fonts load straight from Google Fonts.
-
-## Settings (environment variables)
+See [.env.example](.env.example). Load it with `uvicorn app:app --env-file .env`.
 
 | Name | Default | Meaning |
 |---|---|---|
-| GOOGLE_FONTS_API_KEY | none | List every Google font (otherwise a short list; any name can still be typed) |
-| FONTWEY_PER_HOUR | 10 | Snapshots per IP per hour |
+| FONTWEY_PER_HOUR | 10 | Snapshots and Fast previews per IP per hour (counted separately) |
 | FONTWEY_CONCURRENCY | 2 | Snapshots at once |
-| FONTWEY_MAX_SAVED | 200 | Old previews are deleted past this |
-| FONTWEY_ALLOW_LOCAL | off | Allow localhost. Development only. Never set on a server |
+| FONTWEY_MAX_SAVED | 200 | Old snapshots are deleted past this |
+| FONTWEY_DATA | ./data | Snapshots and reports |
+| FONTWEY_PREVIEW_HOST | localhost | Domain that Fast previews are served from |
+| FONTWEY_LIVE_SESSIONS | 2 | Live users at once |
+| FONTWEY_LIVE_SECONDS | 600 | Longest Live session |
+| FONTWEY_LIVE_IDLE | 120 | Idle seconds before Live closes |
+| FONTWEY_SANDBOX | off | Chromium sandbox for Live mode |
+| FONTWEY_DONATE_CONFIG | none | JSON for the Donate button (hidden if unset) |
+| FONTWEY_ALLOW_LOCAL | off | Allow localhost. Development only |
 
 ## Hosting
 
-Run it in a container with no access to internal services, behind HTTPS.
-The rate limit is in memory and uses the connecting IP: behind a reverse proxy,
-configure uvicorn's `--forwarded-allow-ips`, and use one worker.
-The address guard has not had an independent security review.
+- Use a **separate domain** for `FONTWEY_PREVIEW_HOST`, with wildcard DNS and HTTPS.
+- Run in a container with no access to internal services.
+- Run one worker: sessions and rate limits are kept in memory.
+- Behind a reverse proxy, pass WebSockets and the `Host` header, and configure `--forwarded-allow-ips`.
+- Keep `data/` on persistent storage and read `data/reports.jsonl`.
+- `FONTWEY_SANDBOX` covers Live mode only; snapshots run Chromium without its sandbox.
+- The address guard has not had an independent security review.
 
-## Limits
+## Contributing
 
-Snapshots have no JavaScript, so animations and interactions don't work.
-Some sites block headless browsers. Share links stop working when a preview is deleted.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT
+[MIT](LICENSE)
