@@ -1,0 +1,15 @@
+# The app: a normal certificate, issued automatically. Needs only an A record.
+{$APP_HOST} {
+	reverse_proxy fontwey:8000
+}
+
+# Previews: a1b2c3.<PREVIEW_HOST>. A wildcard certificate needs a DNS challenge,
+# done here through Dynu's API.
+*.{$PREVIEW_HOST} {
+	tls {
+		dns dynu {env.DYNU_API_TOKEN} {
+			own_domain {env.DYNU_OWN_DOMAIN}
+		}
+	}
+	reverse_proxy fontwey:8000
+}

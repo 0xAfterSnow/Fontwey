@@ -1,0 +1,35 @@
+services:
+  fontwey:
+    build:
+      context: ..
+    # Trusting forwarded headers is safe here: port 8000 is not published, only Caddy can reach it.
+    command: uvicorn app:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=*
+    env_file: app.env
+    environment:
+      FONTWEY_PREVIEW_HOST: ${PREVIEW_HOST}
+    volumes:
+      - fontwey-data:/app/data
+    restart: unless-stopped
+
+  caddy:
+    build:
+      context: .
+      dockerfile: Dockerfile.caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_HOST: ${APP_HOST}
+      PREVIEW_HOST: ${PREVIEW_HOST}
+      DYNU_API_TOKEN: ${DYNU_API_TOKEN}
+      DYNU_OWN_DOMAIN: ${DYNU_OWN_DOMAIN:-${PREVIEW_HOST}}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - fontwey
+    restart: unless-stopped
+
+volumes:
+  fontwey-data:
+  caddy-data:
